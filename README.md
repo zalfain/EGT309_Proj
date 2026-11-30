@@ -6,7 +6,7 @@ This project focuses on developing a predictive maintenance machine learning sys
 
 The objective is to identify patterns associated with maintenance requirements and develop machine learning models that can predict whether maintenance is needed.
 
-The project uses data ingestion, preprocessing, feature engineering and machine learning techniques to build a predictive maintenance pipeline.
+The project uses data ingestion, SQLite database storage, preprocessing, feature engineering and machine learning techniques to build an end-to-end predictive maintenance pipeline.
 
 ## 2. Exploratory Data Analysis (EDA)
 
@@ -72,13 +72,24 @@ The following operations are performed:
 5. The original timestamp column is removed after feature extraction.
 6. Potential data leakage columns are excluded through configuration settings.
 
-Median values are calculated during the fitting stage using training data to avoid using information from the testing dataset.
+The preprocessing module provides separate `fit()` and `transform()` methods. The `fit()` method calculates the imputation values, while `transform()` applies the learned values and performs the required feature engineering.
+
+For the current cleaned dataset export, `fit_transform()` is applied to the retrieved dataset. For leakage-safe model evaluation, preprocessing statistics should ideally be fitted on training data only and then applied to the test data.
 
 ## 4. Configuration
 
 Project settings are centralised in `config.yaml`.
 
 This allows dataset paths, target column settings, preprocessing options, feature extraction and excluded columns to be modified without directly changing the preprocessing implementation.
+
+Current configuration includes:
+
+- Dataset path: `data/proj_machine_readings.csv`
+- Target column: `maintenance_required`
+- Imputation strategy: Median
+- Negative vibration handling: Enabled
+- Timestamp features: `hour`, `day_of_week` and `month`
+- Random state: `42`
 
 ## 5. Data Ingestion and SQLite Database
 
@@ -96,6 +107,8 @@ The SQLite database is stored at:
 
 `data/machine_readings.db`
 
+SQLite provides structured data storage and allows records to be retrieved using SQL queries. This separates data storage and retrieval from the preprocessing and machine learning stages.
+
 The ingestion process preserves the original dataset without applying cleaning or preprocessing operations.
 
 ### 5.1 Ingestion Testing
@@ -111,26 +124,48 @@ Test results:
 
 All ingestion tests passed.
 
+The test script is located at `tests/test_ingestion.py`.
+
+To execute the test from the project root:
+
+```powershell
+python -m tests.test_ingestion
+```
+
 ## 6. Project Pipeline
 
-The current pipeline consists of the following stages:
+The project pipeline consists of the following stages:
 
 1. Load project configuration from `config.yaml`.
 2. Read the original CSV dataset.
 3. Import the dataset into SQLite.
 4. Retrieve the dataset from SQLite.
 5. Apply preprocessing and feature engineering.
-6. Separate the processed dataset into features (`X`) and target (`y`).
+6. Export the cleaned dataset as a CSV file.
+7. Pass the cleaned dataset to the machine learning development stage.
 
-### 6.1 Current Pipeline Results
+### 6.1 Pipeline Implementation
+
+The pipeline is coordinated through `main.py`.
+
+The `DataIngestion` class imports the original CSV into `machine_readings.db` and retrieves the stored records.
+
+The retrieved records are then passed to the `DataPreprocessor` class in `src/preprocessing.py`.
+
+After preprocessing is completed, the cleaned dataset is exported to:
+
+`data/cleaned_machine_readings.csv`
+
+The original SQLite database remains a separate copy of the raw dataset. Preprocessing is performed on the retrieved Pandas DataFrame, and the cleaned results are exported separately.
+
+### 6.2 Current Pipeline Results
 
 | Stage | Output |
 |---|---|
 | Original dataset | 100,000 × 13 |
 | SQLite retrieval | 100,000 records |
 | Processed dataset | 100,000 × 10 |
-| Features (`X`) | 100,000 × 9 |
-| Target (`y`) | 100,000 rows |
+| Cleaned CSV export | `data/cleaned_machine_readings.csv` |
 
 The processed dataset contains:
 
@@ -145,9 +180,9 @@ The processed dataset contains:
 - `day_of_week`
 - `month`
 
-Model training and evaluation will be integrated into the pipeline once the corresponding modules are completed.
+The cleaned dataset is provided to the machine learning development stage for model training and evaluation.
 
-**Note:** The current full-dataset preprocessing run is an integration test. Before model evaluation, the data must be split into training and testing sets, and the preprocessor must be fitted using training data only.
+**Note:** The current preprocessing export is generated before the model training split. For leakage-safe evaluation, the model development stage should ensure that imputation statistics are learned from training data only and then applied to the test data.
 
 ## 7. Project Structure
 
@@ -161,8 +196,15 @@ EGT309_Proj/
 ├── saved_model/
 │
 ├── src/
+│   ├── __init__.py
 │   ├── data_ingestion.py
-│   └── preprocessing.py
+│   ├── preprocessing.py
+│   ├── model_trainer.py
+│   └── evaluator.py
+│
+├── tests/
+│   ├── __init__.py
+│   └── test_ingestion.py
 │
 ├── .dockerignore
 ├── .gitignore
@@ -174,6 +216,8 @@ EGT309_Proj/
 ├── run.sh
 └── README.md
 ```
+
+The `model_trainer.py` and `evaluator.py` files are intended for the machine learning development stage.
 
 Generated SQLite databases are stored in the `data/` directory but are excluded from Git using `.gitignore`.
 
@@ -232,10 +276,20 @@ python main.py
 The program will:
 
 1. Load the project configuration.
-2. Import the CSV dataset into SQLite.
+2. Import the original CSV dataset into SQLite.
 3. Retrieve the dataset from SQLite.
-4. Apply preprocessing.
-5. Separate the features and target.
+4. Apply preprocessing and feature engineering.
+5. Export the cleaned dataset to `data/cleaned_machine_readings.csv`.
+
+### 9.1 Running the Ingestion Test
+
+To verify that the data ingestion module works correctly, execute:
+
+```powershell
+python -m tests.test_ingestion
+```
+
+The test verifies that the original CSV can be imported into SQLite and retrieved as a Pandas DataFrame.
 
 ## 10. Docker Setup and Execution
 
@@ -257,7 +311,7 @@ docker run --rm -v "${PWD}/data:/app/data" egt309-predictive-maintenance
 
 The volume mapping connects the local `data/` directory to `/app/data` inside the container.
 
-This allows generated SQLite databases to persist locally after the container stops.
+This allows generated SQLite databases and cleaned CSV files to persist locally after the container stops.
 
 ### 10.3 Using run.sh
 
@@ -283,14 +337,13 @@ Run this command from Git Bash or another Bash-compatible terminal with Docker a
 | Zikr Alfain | CSV data ingestion, SQLite database integration, pipeline integration, Docker configuration and execution |
 | Yi Syuen | Machine learning model development, training, hyperparameter tuning and model evaluation |
 
-*Replace Person 1, Person 2 and Person 3 with the respective team members' names.*
-
 ## 12. Future Development
 
 The remaining development work includes:
 
-- Integrating machine learning training and evaluation modules.
+- Integrating machine learning training and evaluation modules into the main pipeline.
 - Training and comparing multiple classification models.
+- Performing hyperparameter tuning to improve model performance.
 - Evaluating model performance using Recall, F1-score and PR-AUC.
 - Selecting and saving the best-performing model.
 - Completing the end-to-end predictive maintenance pipeline.

@@ -7,8 +7,6 @@ from src.preprocessing import DataPreprocessor
 
 
 def load_config():
-    """Load project settings from config.yaml."""
-
     config_path = Path(__file__).parent / "config.yaml"
 
     with open(config_path, "r") as file:
@@ -16,17 +14,12 @@ def load_config():
 
 
 def main():
-    """Prepare and initialise the machine learning pipeline."""
-
-    # 1. Load configuration
     config = load_config()
-
-    print("Project configuration loaded successfully.")
-    print("Target column:", config["data"]["target_column"])
-
-    # 2. Import data from CSV into SQLite and retrieve it
     project_path = Path(__file__).parent
 
+    print("Project configuration loaded successfully.")
+
+    # Step 1: Retrieve raw data from SQLite
     ingestion = DataIngestion(
         csv_path=project_path / config["data"]["path"],
         db_path=project_path / "data" / "machine_readings.db"
@@ -34,29 +27,22 @@ def main():
 
     df = ingestion.run()
 
-    print("\nData ingestion completed.")
-    print("Dataset shape:", df.shape)
+    print("\nRaw dataset shape:", df.shape)
 
-    # 3. Initialise and apply preprocessing
+    # Step 2: Clean data using preprocessing.py
     preprocessor = DataPreprocessor(config["preprocessing"])
+    cleaned_df = preprocessor.fit_transform(df)
 
-    processed_df = preprocessor.fit_transform(df)
+    print("\nData cleaning completed.")
+    print("Cleaned dataset shape:", cleaned_df.shape)
+    print("Cleaned columns:", cleaned_df.columns.tolist())
 
-    print("\nPreprocessing completed.")
-    print("Processed dataset shape:", processed_df.shape)
-    print("Processed columns:", processed_df.columns.tolist())
+    # Step 3: Save cleaned dataset
+    output_path = project_path / "data" / "cleaned_machine_readings.csv"
+    cleaned_df.to_csv(output_path, index=False)
 
-    # 4. Separate features and target
-    target_column = config["data"]["target_column"]
-
-    X = processed_df.drop(columns=[target_column])
-    y = processed_df[target_column]
-
-    print("\nFeatures shape:", X.shape)
-    print("Target shape:", y.shape)
-
-    # TODO: Train models using Person 3's model_trainer.py
-    # TODO: Evaluate models using Person 3's evaluator.py
+    print("\nCleaned dataset saved successfully.")
+    print("Output location:", output_path)
 
 
 if __name__ == "__main__":
