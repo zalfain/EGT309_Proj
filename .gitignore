@@ -1,4 +1,39 @@
+
+# Virtual environments
 .venv/
+venv/
+env/
+
+# Python cache files
 __pycache__/
 *.py[cod]
+*$py.class
+
+# Jupyter Notebook
 .ipynb_checkpoints/
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Logs
+*.log
+
+# IDE settings
+.vscode/
+.idea/
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
+
+# Docker

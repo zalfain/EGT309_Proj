@@ -1,12 +1,12 @@
+
 import yaml
 from pathlib import Path
 
+from src.data_ingestion import DataIngestion
 from src.preprocessing import DataPreprocessor
 
 
 def load_config():
-    """Load project settings from config.yaml."""
-
     config_path = Path(__file__).parent / "config.yaml"
 
     with open(config_path, "r") as file:
@@ -14,20 +14,35 @@ def load_config():
 
 
 def main():
-    """Prepare and initialise the machine learning pipeline."""
-
     config = load_config()
-
-    preprocessor = DataPreprocessor(config["preprocessing"])
+    project_path = Path(__file__).parent
 
     print("Project configuration loaded successfully.")
-    print("Target column:", config["data"]["target_column"])
-    print("Preprocessing settings initialised.")
 
-    # TODO 1: Import data using Person 2's data_ingestion.py
-    # TODO 2: Apply preprocessing
-    # TODO 3: Train models using Person 3's model_trainer.py
-    # TODO 4: Evaluate models using Person 3's evaluator.py
+    # Step 1: Retrieve raw data from SQLite
+    ingestion = DataIngestion(
+        csv_path=project_path / config["data"]["path"],
+        db_path=project_path / "data" / "machine_readings.db"
+    )
+
+    df = ingestion.run()
+
+    print("\nRaw dataset shape:", df.shape)
+
+    # Step 2: Clean data using preprocessing.py
+    preprocessor = DataPreprocessor(config["preprocessing"])
+    cleaned_df = preprocessor.fit_transform(df)
+
+    print("\nData cleaning completed.")
+    print("Cleaned dataset shape:", cleaned_df.shape)
+    print("Cleaned columns:", cleaned_df.columns.tolist())
+
+    # Step 3: Save cleaned dataset
+    output_path = project_path / "data" / "cleaned_machine_readings.csv"
+    cleaned_df.to_csv(output_path, index=False)
+
+    print("\nCleaned dataset saved successfully.")
+    print("Output location:", output_path)
 
 
 if __name__ == "__main__":
