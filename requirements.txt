@@ -4,3 +4,5 @@ matplotlib
 seaborn
 ipykernel
 PyYAML
+scikit-learn
+joblib
