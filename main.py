@@ -3,6 +3,7 @@ import yaml
 from pathlib import Path
 
 from src.data_ingestion import DataIngestion
+from src.evaluator import train_and_evaluate
 from src.preprocessing import DataPreprocessor
 
 
@@ -43,7 +44,7 @@ def main():
 
     print("\nCleaned dataset saved successfully.")
     print("Output location:", output_path)
-
+    train_and_evaluate(df, config, project_path / "saved_model")
 
 if __name__ == "__main__":
     main()
