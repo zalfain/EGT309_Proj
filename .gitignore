@@ -37,3 +37,6 @@ Thumbs.db
 *.bak
 
 # Docker
+
+# Generated trained models
+saved_model/*.joblib
