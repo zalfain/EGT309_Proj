@@ -142,7 +142,7 @@ The project pipeline consists of the following stages:
 4. Retrieve the dataset from SQLite.
 5. Apply preprocessing and feature engineering.
 6. Export the cleaned dataset as a CSV file.
-7. Pass the cleaned dataset to the machine learning development stage.
+7. Pass the raw SQLite records to the evaluator to train and evaluate the models, print the comparison, and save the selected model.
 
 ### 6.1 Pipeline Implementation
 
@@ -180,9 +180,51 @@ The processed dataset contains:
 - `day_of_week`
 - `month`
 
-The cleaned dataset is provided to the machine learning development stage for model training and evaluation.
+The cleaned CSV is exported separately. For model training and evaluation,`main.py`passes the raw records retrieved from SQLite to the evaluator.
+The evaluator sets aside 20% of the records for testing and fits preprocessing on the training portion of each cross-validation fold. After tuning, each
+model is refitted on the full training split and evaluated on the held-out test set.
 
-**Note:** The current preprocessing export is generated before the model training split. For leakage-safe evaluation, the model development stage should ensure that imputation statistics are learned from training data only and then applied to the test data.
+### 6.3 Model Comparison
+
+We used Logistic Regression as a linear baseline, Decision Tree to learn
+rules based on sensor thresholds, and Random Forest to assess whether combining
+multiple trees improved performance. We tuned each model with grid search
+and three-fold stratified cross-validation, using average precision to rank
+the settings. The hyperparameter grids are defined in `config.yaml`.
+
+| Model | CV average precision | Test recall | Test F1 | Test PR-AUC |
+| --- | ---: | ---: | ---: | ---: |
+| Random Forest | **0.5983** | 39.20% | 0.5631 | 0.5967 |
+| Decision Tree | 0.5908 | 39.20% | 0.5631 | **0.6084** |
+| Logistic Regression | 0.4914 | 13.48% | 0.2365 | 0.4877 |
+
+Recall measures how many maintenance cases the model catches. F1 balances
+precision and recall, and PR-AUC summarizes their trade-off across alert
+thresholds. These metrics are useful because only about 20% of the readings
+require maintenance.
+
+We selected Random Forest because it had the highest cross-validation average
+precision and saved the fitted pipeline to `saved_model/best_model.joblib`.
+Decision Tree had the highest held-out test PR-AUC. Temperature and vibration
+ranked highest in permutation importance for all three models.
+
+### 6.4 Random Forest Threshold Tuning
+
+We compared alert thresholds using out-of-fold predictions from the training
+data. The table shows selected thresholds from the sweep.
+
+| Threshold | Validation recall | Validation F1 | False alerts | Missed cases |
+| --- | ---: | ---: | ---: | ---: |
+| **0.500** | 40.0% | **0.571** | 2 | 9,455 |
+| 0.180 | 40.5% | 0.564 | 510 | 9,375 |
+| 0.160 | 45.2% | 0.509 | 5,113 | 8,632 |
+| 0.150 | 57.8% | 0.434 | 17,163 | 6,647 |
+
+We kept the default threshold of 0.50 because it had the highest validation
+F1 in the finer sweep. At 0.160, the model caught 823 additional maintenance
+cases and raised 5,111 additional false alerts compared with 0.50. On the
+held-out test set at 0.50, Random Forest caught 1,544 maintenance cases,
+missed 2,395, and raised one false alert.
 
 ## 7. Project Structure
 
@@ -217,7 +259,7 @@ EGT309_Proj/
 └── README.md
 ```
 
-The `model_trainer.py` and `evaluator.py` files are intended for the machine learning development stage.
+`src/model_trainer.py` trains and tunes the three models. `src/evaluator.py` compares their results and saves the selected model.
 
 Generated SQLite databases are stored in the `data/` directory but are excluded from Git using `.gitignore`.
 
@@ -280,6 +322,7 @@ The program will:
 3. Retrieve the dataset from SQLite.
 4. Apply preprocessing and feature engineering.
 5. Export the cleaned dataset to `data/cleaned_machine_readings.csv`.
+6. Train and evaluate the three models from the raw SQLite records, print the model comparison, and save the selected model to `saved_model/best_model.joblib`.
 
 ### 9.1 Running the Ingestion Test
 
@@ -335,15 +378,12 @@ Run this command from Git Bash or another Bash-compatible terminal with Docker a
 |---|---|
 | Marcus Kuek | Project setup, exploratory data analysis, preprocessing implementation, configuration and initial documentation |
 | Zikr Alfain | CSV data ingestion, SQLite database integration, pipeline integration, Docker configuration and execution |
-| Yi Syuen | Machine learning model development, training, hyperparameter tuning and model evaluation |
+| Yi Syuen | Model training and hyperparameter tuning (`src/model_trainer.py`), model evaluation and saving (`src/evaluator.py`), and connecting model evaluation to the SQLite ingestion flow (`main.py`) |
 
 ## 12. Future Development
 
 The remaining development work includes:
 
-- Integrating machine learning training and evaluation modules into the main pipeline.
-- Training and comparing multiple classification models.
-- Performing hyperparameter tuning to improve model performance.
-- Evaluating model performance using Recall, F1-score and PR-AUC.
-- Selecting and saving the best-performing model.
+- Make the test split size, cross-validation folds, and model selection metric configurable in `config.yaml`.
+- Add automated tests for model training, evaluation, and predictions from the saved model.
 - Completing the end-to-end predictive maintenance pipeline.
