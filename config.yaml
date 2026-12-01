@@ -23,3 +23,17 @@ preprocessing:
 # General project settings
 project:
   random_state: 42
+
+# Model hyperparameter tuning settings
+model_grids:
+  Logistic regression:
+    C: [0.1, 1.0]
+    class_weight: [null, "balanced"]
+
+  Decision tree:
+    max_depth: [4, 8]
+    min_samples_leaf: [50, 200]
+
+  Random forest:
+    max_depth: [6, 12]
+    min_samples_leaf: [10, 50]
