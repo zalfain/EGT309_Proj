@@ -23,6 +23,9 @@ preprocessing:
 # General project settings
 project:
   random_state: 42
+  test_size: 0.20
+  cv_folds: 3
+  selection_metric: "average_precision"
 
 # Model hyperparameter tuning settings
 model_grids:

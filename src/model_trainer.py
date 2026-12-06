@@ -25,14 +25,20 @@ class SensorPreprocessor(TransformerMixin, BaseEstimator):
 
 
 class ModelTrainer:
-    """Tune three classifiers by cross-validation average precision."""
+    """Tune three classifiers using the configured cross-validation metric."""
 
     def __init__(self, config):
         self.config = config
 
     def train(self, X, y):
-        seed = self.config["project"]["random_state"]
-        cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
+        project = self.config["project"]
+        seed = project["random_state"]
+        selection_metric = project.get("selection_metric", "average_precision")
+        cv = StratifiedKFold(
+            n_splits=project.get("cv_folds", 3),
+            shuffle=True,
+            random_state=seed,
+        )
         models = {
             "Logistic regression": (
                 LogisticRegression(max_iter=1000),
@@ -64,7 +70,7 @@ class ModelTrainer:
             search = GridSearchCV(
                 pipeline,
                 {f"model__{key}": values for key, values in grid.items()},
-                scoring="average_precision",
+                scoring=selection_metric,
                 cv=cv,
                 n_jobs=2,
                 error_score="raise",

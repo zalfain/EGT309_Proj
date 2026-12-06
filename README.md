@@ -90,6 +90,9 @@ Current configuration includes:
 - Negative vibration handling: Enabled
 - Timestamp features: `hour`, `day_of_week` and `month`
 - Random state: `42`
+- `project.test_size`: Fraction of the data held out for testing. Default: `0.20`.
+- `project.cv_folds`: Number of cross-validation folds used during tuning. Default: `3`.
+- `project.selection_metric`: Metric used to tune and select models. Default: `average_precision`.
 
 ## 5. Data Ingestion and SQLite Database
 
