@@ -183,7 +183,7 @@ The processed dataset contains:
 - `day_of_week`
 - `month`
 
-The cleaned CSV is exported separately. For model training and evaluation,`main.py`passes the raw records retrieved from SQLite to the evaluator.
+The cleaned CSV is exported separately. For model training and evaluation, `main.py` passes the raw records retrieved from SQLite to the evaluator.
 The evaluator sets aside 20% of the records for testing and fits preprocessing on the training portion of each cross-validation fold. After tuning, each
 model is refitted on the full training split and evaluated on the held-out test set.
 
@@ -337,6 +337,19 @@ python -m tests.test_ingestion
 
 The test verifies that the original CSV can be imported into SQLite and retrieved as a Pandas DataFrame.
 
+### 9.2 Running the Model Pipeline Test
+
+From the project root with the virtual environment active, run:
+
+```powershell
+python -m unittest tests.test_model_pipeline
+```
+
+The test trains and evaluates all three models on 1,000 sampled readings.
+It then reloads the selected model and verifies that it can make predictions
+on raw readings outside the sample.
+
+
 ## 10. Docker Setup and Execution
 
 Docker is used to provide a consistent environment for running the project without requiring users to manually install all Python dependencies.
@@ -387,6 +400,4 @@ Run this command from Git Bash or another Bash-compatible terminal with Docker a
 
 The remaining development work includes:
 
-- Make the test split size, cross-validation folds, and model selection metric configurable in `config.yaml`.
-- Add automated tests for model training, evaluation, and predictions from the saved model.
 - Completing the end-to-end predictive maintenance pipeline.
