@@ -51,7 +51,7 @@ class DataPreprocessor:
 
             feature_extractors = {
                 "hour": data["timestamp"].dt.hour,
-                "day_of_week": data["timestamp"].dt.dayofweek,
+                "day_of_week": data["timestamp"].dt.day_of_week,
                 "month": data["timestamp"].dt.month
             }
 
