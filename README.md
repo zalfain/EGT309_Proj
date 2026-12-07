@@ -1,5 +1,12 @@
 # EGT309_Proj – Predictive Maintenance System
 
+**Group Name:** Banana Cheesecake
+
+**Group Members:**
+- Marcus Kuek
+- Zikr Alfain
+- Yi Syuen
+
 ## 1. Project Overview
 
 This project focuses on developing a predictive maintenance machine learning system using machine sensor readings.
@@ -26,7 +33,7 @@ The `maintenance_required` target is imbalanced:
 - 80.3% of records do not require maintenance.
 - 19.7% of records require maintenance.
 
-This imbalance should be considered when selecting machine learning evaluation metrics.
+This imbalance is important when selecting machine learning evaluation metrics. Accuracy alone may not adequately represent how well a model identifies maintenance cases.
 
 ### 2.3 Visualisation Findings
 
@@ -41,6 +48,8 @@ Temperature has the strongest positive linear correlation with `maintenance_requ
 
 Humidity, pressure and energy consumption show almost no linear correlation with the target individually.
 
+These correlations describe linear relationships and do not necessarily indicate causation.
+
 ### 2.5 Potential Data Leakage
 
 The following variables demonstrate strong relationships with the target:
@@ -52,9 +61,11 @@ The following variables demonstrate strong relationships with the target:
 
 For example, records with `machine_status = 2` and `anomaly_flag = 1` all correspond to `maintenance_required = 1`.
 
-These variables are provisionally excluded from the initial model features because they may reveal information about existing machine failures rather than predict future maintenance requirements.
+These variables are excluded from the initial model features because they may reveal information about existing machine failures rather than provide information available before a maintenance decision.
 
-`predicted_remaining_life` is also provisionally excluded pending verification of its availability at prediction time.
+`predicted_remaining_life` is also excluded because its availability at prediction time has not been established.
+
+These exclusions are configured in `config.yaml`.
 
 ## 3. Data Cleaning and Feature Engineering
 
@@ -72,27 +83,38 @@ The following operations are performed:
 5. The original timestamp column is removed after feature extraction.
 6. Potential data leakage columns are excluded through configuration settings.
 
-The preprocessing module provides separate `fit()` and `transform()` methods. The `fit()` method calculates the imputation values, while `transform()` applies the learned values and performs the required feature engineering.
+The preprocessing module provides separate `fit()` and `transform()` methods:
 
-For the current cleaned dataset export, `fit_transform()` is applied to the retrieved dataset. For leakage-safe model evaluation, preprocessing statistics should ideally be fitted on training data only and then applied to the test data.
+- `fit()` calculates the median imputation values from the supplied training data.
+- `transform()` applies the learned imputation values and performs the required feature engineering.
+- `fit_transform()` combines both operations.
+
+For the cleaned dataset export, `fit_transform()` is applied to the full retrieved dataset to produce a cleaned CSV file.
+
+For model evaluation, preprocessing is handled separately inside the machine learning pipeline. It is fitted on the training portion of each cross-validation fold and then applied to the corresponding validation data. This prevents preprocessing statistics from being learned from validation or held-out test records.
 
 ## 4. Configuration
 
 Project settings are centralised in `config.yaml`.
 
-This allows dataset paths, target column settings, preprocessing options, feature extraction and excluded columns to be modified without directly changing the preprocessing implementation.
+This allows dataset paths, target column settings, preprocessing options, feature extraction, excluded columns and model hyperparameter grids to be modified without directly changing the preprocessing or model training implementation.
 
 Current configuration includes:
 
-- Dataset path: `data/proj_machine_readings.csv`
-- Target column: `maintenance_required`
-- Imputation strategy: Median
-- Negative vibration handling: Enabled
-- Timestamp features: `hour`, `day_of_week` and `month`
-- Random state: `42`
-- `project.test_size`: Fraction of the data held out for testing. Default: `0.20`.
-- `project.cv_folds`: Number of cross-validation folds used during tuning. Default: `3`.
-- `project.selection_metric`: Metric used to tune and select models. Default: `average_precision`.
+| Setting | Configuration |
+|---|---|
+| Dataset path | `data/proj_machine_readings.csv` |
+| Target column | `maintenance_required` |
+| Imputation strategy | Median |
+| Negative vibration handling | Enabled |
+| Timestamp features | `hour`, `day_of_week`, `month` |
+| Excluded columns | `machine_status`, `anomaly_flag`, `failure_type`, `downtime_risk`, `predicted_remaining_life` |
+| Random state | `42` |
+| Test size | `0.20` |
+| Cross-validation folds | `3` |
+| Model selection metric | `average_precision` |
+
+The model hyperparameter search spaces are also stored in `config.yaml`, allowing tuning configurations to be adjusted centrally.
 
 ## 5. Data Ingestion and SQLite Database
 
@@ -119,6 +141,7 @@ The ingestion process preserves the original dataset without applying cleaning o
 The data ingestion module is tested using an isolated sample dataset and a temporary SQLite database.
 
 The automated test verifies that:
+
 - A CSV file can be imported into SQLite.
 - The SQLite database is successfully created.
 - All records can be retrieved from the database.
@@ -143,9 +166,13 @@ The project pipeline consists of the following stages:
 2. Read the original CSV dataset.
 3. Import the dataset into SQLite.
 4. Retrieve the dataset from SQLite.
-5. Apply preprocessing and feature engineering.
+5. Apply preprocessing and feature engineering for the cleaned dataset export.
 6. Export the cleaned dataset as a CSV file.
-7. Pass the raw SQLite records to the evaluator to train and evaluate the models, print the comparison, and save the selected model.
+7. Pass the raw records retrieved from SQLite to the evaluator.
+8. Split the data into training and testing sets.
+9. Train and tune the five machine learning classifiers.
+10. Evaluate and compare model performance.
+11. Save the selected model pipeline.
 
 ### 6.1 Pipeline Implementation
 
@@ -153,13 +180,15 @@ The pipeline is coordinated through `main.py`.
 
 The `DataIngestion` class imports the original CSV into `machine_readings.db` and retrieves the stored records.
 
-The retrieved records are then passed to the `DataPreprocessor` class in `src/preprocessing.py`.
+The retrieved records are then passed to the `DataPreprocessor` class in `src/preprocessing.py` to generate the cleaned dataset.
 
 After preprocessing is completed, the cleaned dataset is exported to:
 
 `data/cleaned_machine_readings.csv`
 
 The original SQLite database remains a separate copy of the raw dataset. Preprocessing is performed on the retrieved Pandas DataFrame, and the cleaned results are exported separately.
+
+For model training and evaluation, `main.py` passes the raw records retrieved from SQLite to the evaluator. The evaluator handles the train-test split and uses its own preprocessing pipeline to ensure preprocessing is fitted correctly during cross-validation and model training.
 
 ### 6.2 Current Pipeline Results
 
@@ -183,9 +212,11 @@ The processed dataset contains:
 - `day_of_week`
 - `month`
 
-The cleaned CSV is exported separately. For model training and evaluation, `main.py` passes the raw records retrieved from SQLite to the evaluator.
-The evaluator sets aside 20% of the records for testing and fits preprocessing on the training portion of each cross-validation fold. After tuning, each
-model is refitted on the full training split and evaluated on the held-out test set.
+The cleaned CSV is exported separately. It is not used as the direct input to model training. The evaluator receives the raw records and performs preprocessing within the model pipeline.
+
+The evaluator uses a stratified 80/20 train-test split with a random state of 42. Stratification preserves the target class distribution across the training and testing sets.
+
+During model training, preprocessing is fitted within each cross-validation fold. After hyperparameter tuning, GridSearchCV refits the best estimator on the full training split before it is evaluated on the held-out test set.
 
 ### 6.3 Model Comparison and Hyperparameter Tuning
 
@@ -198,6 +229,14 @@ Five machine learning classifiers were implemented and evaluated:
 5. **AdaBoost:** Combines sequentially trained weak learners to evaluate whether boosting improves classification performance.
 
 Each model was tuned using GridSearchCV with three-fold stratified cross-validation. Average precision was selected as the optimisation metric because the dataset is imbalanced, with approximately 19.7% of records requiring maintenance.
+
+The cross-validation process uses stratified folds to preserve the proportion of maintenance and non-maintenance records in each fold.
+
+The model pipeline also applies feature transformations:
+
+- `machine_id` is treated as a categorical feature and encoded using one-hot encoding.
+- The remaining numerical features are standardised using `StandardScaler`.
+- Preprocessing, feature transformation and classification are combined into a single scikit-learn pipeline.
 
 The hyperparameter search spaces are defined in `config.yaml`:
 
@@ -219,32 +258,58 @@ The following table presents the model evaluation results on the recorded full-d
 | AdaBoost | 0.5182 | 39.20% | 0.5632 | 0.7555 | 0.5117 |
 | Logistic Regression | 0.4914 | 13.48% | 0.2365 | 0.4877 | 0.4877 |
 
-Recall measures how many actual maintenance cases are correctly identified. F1 balances precision and recall. Test PR-AUC is calculated using the trapezoidal area under the precision-recall curve, while test average precision summarises precision across different recall levels using a different calculation. Therefore, the two metrics may produce different values.
+**Evaluation metrics:**
+
+- **Recall:** Measures the proportion of actual maintenance cases correctly identified by the model.
+- **F1-score:** The harmonic mean of precision and recall, balancing both metrics.
+- **PR-AUC:** The trapezoidal area under the precision-recall curve.
+- **Average Precision (AP):** Summarises precision across different recall levels using a weighted average.
+
+PR-AUC and average precision are calculated differently, so their values may differ even when they are obtained from the same predictions.
 
 Random Forest was selected as the best model because it achieved the highest cross-validation average precision of 0.5983. Although Decision Tree achieved the highest test PR-AUC of 0.6084, Random Forest was selected based on the configured cross-validation selection metric.
 
-These results represent the recorded full-dataset run. Results may vary if the dataset, random state, or model configurations are changed.
+The held-out test metrics are used to report model performance and are not used to select the winning model.
 
-Permutation importance generally identified temperature as the most influential feature, followed by vibration. These results suggest that sensor temperature and vibration readings contribute most strongly to the models' predictions. The original timestamp column may also appear in the permutation importance results because it is permuted before preprocessing extracts its hour, day-of-week and month features. However, the original timestamp is not used directly as a model input.
+These results represent the recorded full-dataset run. Results may vary if the dataset, random state, software versions or model configurations are changed.
 
-The selected Random Forest pipeline is saved to `saved_model/best_model.joblib`.
+**Permutation importance**
+
+Permutation importance is calculated on the held-out test set using average precision as the scoring metric. The evaluation generally identified temperature as the most influential feature, followed by vibration.
+
+These results suggest that sensor temperature and vibration readings contribute most strongly to the models' predictions.
+
+The original timestamp column may also appear in the permutation importance results because it is permuted before the preprocessing pipeline extracts its hour, day-of-week and month features. However, the original timestamp is not used directly as a model input.
+
+**Selected model**
+
+The selected Random Forest pipeline is saved to:
+
+`saved_model/best_model.joblib`
+
+The saved file contains the fitted preprocessing and classification pipeline, allowing raw sensor records to be passed through the same transformations when making predictions.
 
 ### 6.4 Classification Threshold and Evaluation
 
-The classifiers use their default prediction threshold when generating binary predictions. For the current scikit-learn classification models, this is normally 0.50.
+The classifiers use their default prediction behaviour when generating binary predictions through scikit-learn's `predict()` method.
 
-A prediction is classified as requiring maintenance when its predicted probability meets the model's positive-class decision threshold. Predictions below the threshold are classified as not requiring maintenance.
+For the current binary classification models, the default decision rule generally corresponds to selecting the positive class when its predicted probability is at least 0.50.
 
-The threshold affects the balance between recall and precision:
+The evaluator uses two types of model output:
+
+- `predict()` generates binary predictions used to calculate recall and F1-score.
+- `predict_proba()` generates predicted probabilities used to calculate the precision-recall curve and average precision.
+
+The default classification decision threshold affects the balance between recall and precision:
 
 - A lower threshold generally identifies more potential maintenance cases, increasing recall but potentially producing more false alerts.
 - A higher threshold generally reduces false alerts but may cause more actual maintenance cases to be missed.
 
-The current evaluation pipeline uses the default classification threshold and does not perform automatic threshold optimisation.
+The current evaluation pipeline does not perform automatic threshold optimisation.
 
 Models are selected using cross-validation average precision, while recall, F1-score, PR-AUC and test average precision are reported to assess performance on the held-out test set.
 
-Threshold optimisation is a potential future improvement. It could involve selecting a threshold using validation data based on the operational requirements for maintenance detection, while keeping the held-out test set separate for final evaluation.
+Threshold optimisation is a potential future improvement. It could involve selecting a threshold using separate validation data based on the operational requirements for maintenance detection, while keeping the held-out test set separate for final evaluation.
 
 ## 7. Project Structure
 
@@ -256,9 +321,11 @@ EGT309_Proj/
 +-- data/
 |   +-- proj_machine_readings.csv
 |   +-- cleaned_machine_readings.csv
+|   +-- machine_readings.db          (generated at runtime)
 |
 +-- saved_model/
 |   +-- .gitkeep
+|   +-- best_model.joblib             (generated at runtime)
 |
 +-- src/
 |   +-- __init__.py
@@ -287,8 +354,8 @@ EGT309_Proj/
 
 | File or Directory | Purpose |
 |---|---|
-| `data/` | Stores the original dataset and cleaned dataset |
-| `saved_model/` | Stores the trained model output locally |
+| `data/` | Stores the original dataset and generated data outputs |
+| `saved_model/` | Stores the trained model pipeline |
 | `src/data_ingestion.py` | Imports CSV data into SQLite and retrieves records |
 | `src/preprocessing.py` | Cleans sensor readings and engineers timestamp features |
 | `src/model_trainer.py` | Configures and tunes five machine-learning classifiers |
@@ -303,7 +370,7 @@ EGT309_Proj/
 | `.dockerignore` | Excludes unnecessary files from the Docker build context |
 | `.gitignore` | Excludes generated files and other files from Git tracking |
 
-**Generated files:** The SQLite database (`data/machine_readings.db`) and trained model (`saved_model/best_model.joblib`) are generated during execution and are excluded from Git tracking. The `.gitkeep` files preserve the otherwise empty directories in the repository.
+**Generated files:** The SQLite database (`data/machine_readings.db`) and trained model (`saved_model/best_model.joblib`) are generated during execution and excluded from Git tracking. The `.gitkeep` file preserves the otherwise empty `saved_model/` directory in the repository.
 
 ## 8. Requirements and Environment Setup
 
@@ -312,6 +379,8 @@ EGT309_Proj/
 - Python 3.12
 - Git
 - Docker Desktop (for containerised execution)
+
+The original dataset, `data/proj_machine_readings.csv`, must be present in the project directory before running the pipeline.
 
 ### 8.2 Clone the Repository
 
@@ -349,13 +418,34 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
+### 8.5 Run the Predictive Maintenance Pipeline Locally
+
+After installing the dependencies and activating the virtual environment, execute:
+
+```powershell
+python main.py
+```
+
+This runs the complete pipeline, including:
+
+1. CSV ingestion into SQLite.
+2. Data retrieval and preprocessing.
+3. Cleaned dataset export.
+4. Model training and hyperparameter tuning.
+5. Model evaluation and comparison.
+6. Saving the selected model pipeline.
+
+Generated outputs are stored in the `data/` and `saved_model/` directories.
+
 ## 9. Testing
 
 The project includes automated tests for data ingestion and the machine-learning pipeline.
 
+Run the commands from the project root directory with the virtual environment activated.
+
 ### 9.1 Running the Data Ingestion Test
 
-Execute the following command from the project root:
+Execute:
 
 ```powershell
 python -m unittest tests.test_ingestion -v
@@ -395,9 +485,13 @@ OK
 
 Both tests completed successfully.
 
+The model pipeline test uses a smaller sample dataset to verify functionality efficiently. Its model results are not intended to represent the full-dataset evaluation results presented in Section 6.3.
+
 ## 10. Docker Setup and Execution
 
 Docker provides a consistent environment for running the predictive maintenance pipeline and Exploratory Data Analysis (EDA) notebook without requiring users to manually install all Python dependencies on their host machine.
+
+Both workflows use the same Docker image. This avoids maintaining separate images and ensures that the pipeline and EDA notebook use the same Python environment and dependencies.
 
 ### 10.1 Build the Docker Image
 
@@ -420,7 +514,7 @@ docker run --rm `
     egt309-predictive-maintenance
 ```
 
-This runs `main.py` inside the Docker container.
+This runs `main.py` inside the Docker container using the default command configured in the Dockerfile.
 
 The volume mappings allow generated SQLite databases, cleaned datasets and trained models to persist in the local project directories after the container stops.
 
@@ -440,13 +534,15 @@ docker run --rm `
 
 The volume mapping connects the local project directory to `/app` inside the container. This allows changes made to `eda.ipynb` inside Jupyter Notebook to be saved directly to the local project.
 
-After the container starts, open the Jupyter URL displayed in the terminal, including its access token, in a web browser. Open `eda.ipynb` to perform exploratory data analysis.
+After the container starts, open the Jupyter URL displayed in the terminal, including its access token, in a web browser.
 
-The notebook is accessible at:
+The notebook server is accessible at:
 
 ```text
 http://localhost:8888
 ```
+
+Open `eda.ipynb` to perform exploratory data analysis.
 
 Press `Ctrl + C` in the terminal to stop the Jupyter server and container.
 
@@ -454,27 +550,29 @@ Press `Ctrl + C` in the terminal to stop the Jupyter server and container.
 
 The `run.sh` script provides an alternative way to build and execute the Docker workflows from a Bash-compatible terminal.
 
+The script checks whether Docker is available and automatically builds the Docker image before executing the selected workflow.
+
 Available commands:
 
 ```bash
 ./run.sh pipeline
 ```
 
-Runs the predictive maintenance pipeline.
+Builds the Docker image and runs the predictive maintenance pipeline.
 
 ```bash
 ./run.sh eda
 ```
 
-Starts Jupyter Notebook for EDA.
+Builds the Docker image and starts Jupyter Notebook for EDA.
 
-The script requires Bash and Docker to be available in the terminal.
+The script requires Bash and Docker to be available in the terminal. Windows users can use a Bash-compatible environment or execute the direct Docker commands in Sections 10.1 to 10.3 using PowerShell.
 
 ### 10.5 Docker Files
 
-- `Dockerfile`: Defines the Python environment, installs project dependencies, exposes port 8888 and configures the default application startup command.
+- `Dockerfile`: Defines the Python environment, installs project dependencies, sets `/app` as the working directory, exposes port 8888 and configures the default application startup command.
 - `.dockerignore`: Excludes unnecessary files such as virtual environments, Git metadata, cache files and generated databases from the Docker build context.
-- `run.sh`: Automates Docker image building and supports both pipeline and EDA execution.
+- `run.sh`: Checks Docker availability, builds the Docker image and supports both pipeline and EDA execution.
 
 ## 11. Team Contributions
 
@@ -499,7 +597,7 @@ All team members contributed to the development and testing of the predictive ma
 
 Although the predictive maintenance pipeline is operational, several improvements could further enhance its performance, reliability and practical usability.
 
-- **Classification threshold optimisation:** Experiment with different classification thresholds using a separate validation dataset to improve maintenance detection while managing false alerts.
+- **Classification threshold optimisation:** Experiment with different classification thresholds using separate validation data to improve maintenance detection while managing false alerts.
 - **Model performance improvement:** Explore additional classification algorithms and more extensive hyperparameter tuning to improve average precision, recall and F1-score.
 - **Model monitoring and retraining:** Monitor prediction performance over time and retrain models when new machine readings become available or changes in machine behaviour affect model accuracy.
 - **Automated pipeline execution:** Introduce scheduled execution to automate data ingestion, preprocessing, model evaluation and model updates.
