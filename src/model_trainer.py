@@ -6,7 +6,7 @@ from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
-
+from sklearn.ensemble import ExtraTreesClassifier, AdaBoostClassifier
 from .preprocessing import DataPreprocessor
 
 
@@ -25,7 +25,7 @@ class SensorPreprocessor(TransformerMixin, BaseEstimator):
 
 
 class ModelTrainer:
-    """Tune three classifiers using the configured cross-validation metric."""
+    """Tune five classifiers using the configured cross-validation metric."""
 
     def __init__(self, config):
         self.config = config
@@ -51,6 +51,24 @@ class ModelTrainer:
             "Random forest": (
                 RandomForestClassifier(n_estimators=60, random_state=seed),
                 {"max_depth": [6, 12], "min_samples_leaf": [10, 50]},
+            ),
+            "Extra Trees": (
+                ExtraTreesClassifier(
+                    n_estimators=100,
+                    random_state=seed,
+                    n_jobs=1,
+                ),
+                {
+                    "max_depth": [None, 12],
+                    "min_samples_leaf": [10, 50],
+                },
+            ),
+            "AdaBoost": (
+                AdaBoostClassifier(random_state=seed),
+                {
+                    "n_estimators": [50, 100],
+                    "learning_rate": [0.5, 1.0],
+                },
             ),
         }
 

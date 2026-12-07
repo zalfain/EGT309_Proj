@@ -40,3 +40,11 @@ model_grids:
   Random forest:
     max_depth: [6, 12]
     min_samples_leaf: [10, 50]
+
+  Extra Trees:
+    max_depth: [null, 12]
+    min_samples_leaf: [10, 50]
+
+  AdaBoost:
+    n_estimators: [50, 100]
+    learning_rate: [0.5, 1.0]
