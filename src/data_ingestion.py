@@ -1,7 +1,7 @@
-
 import sqlite3
 import pandas as pd
 
+from contextlib import closing
 from pathlib import Path
 
 
@@ -54,14 +54,14 @@ class DataIngestion:
         )
 
         # Create database and write DataFrame into SQLite.
-        with sqlite3.connect(self.db_path) as conn:
-
-            df.to_sql(
-                self.table_name,
-                conn,
-                if_exists="replace",
-                index=False
-            )
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            with conn:
+                df.to_sql(
+                    self.table_name,
+                    conn,
+                    if_exists="replace",
+                    index=False
+                )
 
         print("Data successfully imported into SQLite.")
         print(f"Records imported: {len(df)}")
@@ -80,7 +80,7 @@ class DataIngestion:
 
         query = f'SELECT * FROM "{self.table_name}"'
 
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(sqlite3.connect(self.db_path)) as conn:
             df = pd.read_sql_query(query, conn)
 
         print("Data successfully retrieved from SQLite.")

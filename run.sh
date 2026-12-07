@@ -4,6 +4,12 @@ set -e
 
 IMAGE_NAME="egt309-predictive-maintenance"
 
+# Check whether Docker is available
+if ! docker info > /dev/null 2>&1; then
+    echo "Error: Docker is unavailable. Please start Docker Desktop."
+    exit 1
+fi
+
 case "$1" in
     pipeline)
         echo "Building Docker image..."

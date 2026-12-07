@@ -23,7 +23,13 @@ class ModelPipelineTest(unittest.TestCase):
 
             self.assertCountEqual(
                 results["model"],
-                ["Logistic regression", "Decision tree", "Random forest"],
+                [
+                    "Logistic regression",
+                    "Decision tree",
+                    "Random forest",
+                    "Extra Trees",
+                    "AdaBoost",
+                ],
             )
             for metric in ("recall", "f1", "pr_auc", "test_ap"):
                 with self.subTest(metric=metric):

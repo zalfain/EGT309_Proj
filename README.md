@@ -116,24 +116,24 @@ The ingestion process preserves the original dataset without applying cleaning o
 
 ### 5.1 Ingestion Testing
 
-The ingestion module was tested using the original dataset.
+The data ingestion module is tested using an isolated sample dataset and a temporary SQLite database.
 
-Test results:
+The automated test verifies that:
+- A CSV file can be imported into SQLite.
+- The SQLite database is successfully created.
+- All records can be retrieved from the database.
+- The retrieved dataset has the expected dimensions and columns.
+- The retrieved data matches the original sample data.
 
-- Records imported: 100,000
-- Records retrieved: 100,000
-- Original columns preserved: 13
-- Target column retained: `maintenance_required`
+The test uses three sample records and temporary files, so it does not modify the project's original dataset or database.
 
-All ingestion tests passed.
-
-The test script is located at `tests/test_ingestion.py`.
-
-To execute the test from the project root:
+To execute the ingestion test from the project root:
 
 ```powershell
-python -m tests.test_ingestion
+python -m unittest tests.test_ingestion -v
 ```
+
+**Result:** The ingestion test passed successfully.
 
 ## 6. Project Pipeline
 
@@ -187,84 +187,123 @@ The cleaned CSV is exported separately. For model training and evaluation, `main
 The evaluator sets aside 20% of the records for testing and fits preprocessing on the training portion of each cross-validation fold. After tuning, each
 model is refitted on the full training split and evaluated on the held-out test set.
 
-### 6.3 Model Comparison
+### 6.3 Model Comparison and Hyperparameter Tuning
 
-We used Logistic Regression as a linear baseline, Decision Tree to learn
-rules based on sensor thresholds, and Random Forest to assess whether combining
-multiple trees improved performance. We tuned each model with grid search
-and three-fold stratified cross-validation, using average precision to rank
-the settings. The hyperparameter grids are defined in `config.yaml`.
+Five machine learning classifiers were implemented and evaluated:
 
-| Model | CV average precision | Test recall | Test F1 | Test PR-AUC |
-| --- | ---: | ---: | ---: | ---: |
-| Random Forest | **0.5983** | 39.20% | 0.5631 | 0.5967 |
-| Decision Tree | 0.5908 | 39.20% | 0.5631 | **0.6084** |
-| Logistic Regression | 0.4914 | 13.48% | 0.2365 | 0.4877 |
+1. **Logistic Regression:** Used as a linear baseline to establish initial classification performance.
+2. **Decision Tree:** Used to identify decision rules based on sensor readings and their relationships with maintenance requirements.
+3. **Random Forest:** Uses an ensemble of decision trees to improve prediction performance and reduce dependence on a single tree.
+4. **Extra Trees:** Uses additional randomisation when constructing decision trees to evaluate whether greater tree diversity improves classification performance.
+5. **AdaBoost:** Combines sequentially trained weak learners to evaluate whether boosting improves classification performance.
 
-Recall measures how many maintenance cases the model catches. F1 balances
-precision and recall, and PR-AUC summarizes their trade-off across alert
-thresholds. These metrics are useful because only about 20% of the readings
-require maintenance.
+Each model was tuned using GridSearchCV with three-fold stratified cross-validation. Average precision was selected as the optimisation metric because the dataset is imbalanced, with approximately 19.7% of records requiring maintenance.
 
-We selected Random Forest because it had the highest cross-validation average
-precision and saved the fitted pipeline to `saved_model/best_model.joblib`.
-Decision Tree had the highest held-out test PR-AUC. Temperature and vibration
-ranked highest in permutation importance for all three models.
+The hyperparameter search spaces are defined in `config.yaml`:
 
-### 6.4 Random Forest Threshold Tuning
+| Model | Hyperparameters tested |
+|---|---|
+| Logistic Regression | C: [0.1, 1.0]; class_weight: [None, balanced] |
+| Decision Tree | max_depth: [4, 8]; min_samples_leaf: [50, 200] |
+| Random Forest | max_depth: [6, 12]; min_samples_leaf: [10, 50] |
+| Extra Trees | max_depth: [None, 12]; min_samples_leaf: [10, 50] |
+| AdaBoost | n_estimators: [50, 100]; learning_rate: [0.5, 1.0] |
 
-We compared alert thresholds using out-of-fold predictions from the training
-data. The table shows selected thresholds from the sweep.
+The following table presents the model evaluation results on the recorded full-dataset run:
 
-| Threshold | Validation recall | Validation F1 | False alerts | Missed cases |
-| --- | ---: | ---: | ---: | ---: |
-| **0.500** | 40.0% | **0.571** | 2 | 9,455 |
-| 0.180 | 40.5% | 0.564 | 510 | 9,375 |
-| 0.160 | 45.2% | 0.509 | 5,113 | 8,632 |
-| 0.150 | 57.8% | 0.434 | 17,163 | 6,647 |
+| Model | CV Average Precision | Test Recall | Test F1 | Test PR-AUC | Test Average Precision |
+|---|---:|---:|---:|---:|---:|
+| Random Forest | **0.5983** | 39.20% | 0.5631 | 0.5967 | **0.5968** |
+| Decision Tree | 0.5908 | 39.20% | 0.5631 | **0.6084** | 0.5838 |
+| Extra Trees | 0.5890 | 25.39% | 0.4049 | 0.5822 | 0.5822 |
+| AdaBoost | 0.5182 | 39.20% | 0.5632 | 0.7555 | 0.5117 |
+| Logistic Regression | 0.4914 | 13.48% | 0.2365 | 0.4877 | 0.4877 |
 
-We kept the default threshold of 0.50 because it had the highest validation
-F1 in the finer sweep. At 0.160, the model caught 823 additional maintenance
-cases and raised 5,111 additional false alerts compared with 0.50. On the
-held-out test set at 0.50, Random Forest caught 1,544 maintenance cases,
-missed 2,395, and raised one false alert.
+Recall measures how many actual maintenance cases are correctly identified. F1 balances precision and recall. Test PR-AUC is calculated using the trapezoidal area under the precision-recall curve, while test average precision summarises precision across different recall levels using a different calculation. Therefore, the two metrics may produce different values.
+
+Random Forest was selected as the best model because it achieved the highest cross-validation average precision of 0.5983. Although Decision Tree achieved the highest test PR-AUC of 0.6084, Random Forest was selected based on the configured cross-validation selection metric.
+
+These results represent the recorded full-dataset run. Results may vary if the dataset, random state, or model configurations are changed.
+
+Permutation importance generally identified temperature as the most influential feature, followed by vibration. These results suggest that sensor temperature and vibration readings contribute most strongly to the models' predictions. The original timestamp column may also appear in the permutation importance results because it is permuted before preprocessing extracts its hour, day-of-week and month features. However, the original timestamp is not used directly as a model input.
+
+The selected Random Forest pipeline is saved to `saved_model/best_model.joblib`.
+
+### 6.4 Classification Threshold and Evaluation
+
+The classifiers use their default prediction threshold when generating binary predictions. For the current scikit-learn classification models, this is normally 0.50.
+
+A prediction is classified as requiring maintenance when its predicted probability meets the model's positive-class decision threshold. Predictions below the threshold are classified as not requiring maintenance.
+
+The threshold affects the balance between recall and precision:
+
+- A lower threshold generally identifies more potential maintenance cases, increasing recall but potentially producing more false alerts.
+- A higher threshold generally reduces false alerts but may cause more actual maintenance cases to be missed.
+
+The current evaluation pipeline uses the default classification threshold and does not perform automatic threshold optimisation.
+
+Models are selected using cross-validation average precision, while recall, F1-score, PR-AUC and test average precision are reported to assess performance on the held-out test set.
+
+Threshold optimisation is a potential future improvement. It could involve selecting a threshold using validation data based on the operational requirements for maintenance detection, while keeping the held-out test set separate for final evaluation.
 
 ## 7. Project Structure
 
+The repository is organised into the following directories and files:
+
 ```text
 EGT309_Proj/
-│
-├── data/
-│   ├── proj_machine_readings.csv
-│   └── cleaned_machine_readings.csv
-│
-├── saved_model/
-│
-├── src/
-│   ├── __init__.py
-│   ├── data_ingestion.py
-│   ├── preprocessing.py
-│   ├── model_trainer.py
-│   └── evaluator.py
-│
-├── tests/
-│   ├── __init__.py
-│   └── test_ingestion.py
-│
-├── .dockerignore
-├── .gitignore
-├── Dockerfile
-├── config.yaml
-├── eda.ipynb
-├── main.py
-├── requirements.txt
-├── run.sh
-└── README.md
+|
++-- data/
+|   +-- proj_machine_readings.csv
+|   +-- cleaned_machine_readings.csv
+|
++-- saved_model/
+|   +-- .gitkeep
+|
++-- src/
+|   +-- __init__.py
+|   +-- data_ingestion.py
+|   +-- preprocessing.py
+|   +-- model_trainer.py
+|   +-- evaluator.py
+|
++-- tests/
+|   +-- __init__.py
+|   +-- test_ingestion.py
+|   +-- test_model_pipeline.py
+|
++-- .dockerignore
++-- .gitignore
++-- config.yaml
++-- Dockerfile
++-- eda.ipynb
++-- main.py
++-- requirements.txt
++-- run.sh
++-- README.md
 ```
 
-`src/model_trainer.py` trains and tunes the three models. `src/evaluator.py` compares their results and saves the selected model.
+### Key Files and Directories
 
-Generated SQLite databases are stored in the `data/` directory but are excluded from Git using `.gitignore`.
+| File or Directory | Purpose |
+|---|---|
+| `data/` | Stores the original dataset and cleaned dataset |
+| `saved_model/` | Stores the trained model output locally |
+| `src/data_ingestion.py` | Imports CSV data into SQLite and retrieves records |
+| `src/preprocessing.py` | Cleans sensor readings and engineers timestamp features |
+| `src/model_trainer.py` | Configures and tunes five machine-learning classifiers |
+| `src/evaluator.py` | Evaluates models, compares metrics and saves the selected model |
+| `tests/` | Contains automated ingestion and model pipeline tests |
+| `config.yaml` | Stores dataset, preprocessing, pipeline and hyperparameter settings |
+| `main.py` | Executes the complete predictive maintenance pipeline |
+| `eda.ipynb` | Contains exploratory data analysis |
+| `Dockerfile` | Defines the container environment |
+| `requirements.txt` | Lists Python dependencies |
+| `run.sh` | Provides optional Bash commands for Docker workflows |
+| `.dockerignore` | Excludes unnecessary files from the Docker build context |
+| `.gitignore` | Excludes generated files and other files from Git tracking |
+
+**Generated files:** The SQLite database (`data/machine_readings.db`) and trained model (`saved_model/best_model.joblib`) are generated during execution and are excluded from Git tracking. The `.gitkeep` files preserve the otherwise empty directories in the repository.
 
 ## 8. Requirements and Environment Setup
 
@@ -310,45 +349,51 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-## 9. Running the Project Locally
+## 9. Testing
 
-After activating the virtual environment and installing dependencies, run:
+The project includes automated tests for data ingestion and the machine-learning pipeline.
 
-```powershell
-python main.py
-```
+### 9.1 Running the Data Ingestion Test
 
-The program will:
-
-1. Load the project configuration.
-2. Import the original CSV dataset into SQLite.
-3. Retrieve the dataset from SQLite.
-4. Apply preprocessing and feature engineering.
-5. Export the cleaned dataset to `data/cleaned_machine_readings.csv`.
-6. Train and evaluate the three models from the raw SQLite records, print the model comparison, and save the selected model to `saved_model/best_model.joblib`.
-
-### 9.1 Running the Ingestion Test
-
-To verify that the data ingestion module works correctly, execute:
+Execute the following command from the project root:
 
 ```powershell
-python -m tests.test_ingestion
+python -m unittest tests.test_ingestion -v
 ```
 
-The test verifies that the original CSV can be imported into SQLite and retrieved as a Pandas DataFrame.
+This test uses a temporary CSV file and SQLite database to verify that data can be imported, retrieved and compared against the original sample dataset.
 
 ### 9.2 Running the Model Pipeline Test
 
-From the project root with the virtual environment active, run:
+Execute:
 
 ```powershell
-python -m unittest tests.test_model_pipeline
+python -m unittest tests.test_model_pipeline -v
 ```
 
-The test trains and evaluates all three models on 1,000 sampled readings.
-It then reloads the selected model and verifies that it can make predictions
-on raw readings outside the sample.
+The test trains and evaluates all five models using 1,000 sampled readings. It then reloads the selected model and verifies that it can make predictions on raw readings outside the training sample.
 
+### 9.3 Running the Complete Test Suite
+
+To execute all automated tests together:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The complete test suite currently contains two tests:
+
+1. Data ingestion and SQLite retrieval.
+2. Model training, evaluation, model saving and reloading.
+
+**Latest verification result:**
+
+```text
+Ran 2 tests
+OK
+```
+
+Both tests completed successfully.
 
 ## 10. Docker Setup and Execution
 
@@ -433,14 +478,29 @@ The script requires Bash and Docker to be available in the terminal.
 
 ## 11. Team Contributions
 
-| Team Member | Responsibilities |
-|---|---|
-| Marcus Kuek | Project setup, exploratory data analysis, preprocessing implementation, configuration and initial documentation |
-| Zikr Alfain | CSV data ingestion, SQLite database integration, pipeline integration, Docker configuration and execution |
-| Yi Syuen | Model training and hyperparameter tuning (`src/model_trainer.py`), model evaluation and saving (`src/evaluator.py`), and connecting model evaluation to the SQLite ingestion flow (`main.py`) |
+The project was developed collaboratively, with responsibilities divided across data preparation, model development, system integration and deployment.
+
+| Team Member | Files / Components | Contributions |
+|---|---|---|
+| **Marcus Kuek** | `eda.ipynb` | Conducted exploratory data analysis and investigated dataset characteristics, missing values, anomalies and feature relationships. |
+| **Marcus Kuek** | `src/preprocessing.py` | Implemented data cleaning, missing-value handling and timestamp feature engineering. |
+| **Zikr Alfain** | `src/data_ingestion.py` | Implemented CSV data ingestion into SQLite and retrieval of stored records. |
+| **Zikr Alfain** | `src/model_trainer.py` | Implemented the Extra Trees and AdaBoost classifiers and their hyperparameter tuning. |
+| **Zikr Alfain** | `main.py` | Integrated data ingestion, preprocessing and model evaluation into the main execution pipeline. |
+| **Zikr Alfain** | `Dockerfile`, `.dockerignore`, `run.sh` | Configured the Docker environment and container execution for the predictive maintenance pipeline and EDA notebook. |
+| **Yi Syuen** | `src/model_trainer.py` | Implemented Logistic Regression, Decision Tree and Random Forest classifiers and their hyperparameter tuning. |
+| **Yi Syuen** | `src/evaluator.py` | Implemented model training and evaluation, performance comparison, permutation importance and selected-model saving. |
+| **Yi Syuen** | `main.py` | Contributed to integrating model evaluation with the overall pipeline. |
+| **All Team Members** | `config.yaml`, `requirements.txt`, `README.md` | Collaboratively contributed to project configuration, dependency management, documentation, updates and maintenance throughout development. |
+
+All team members contributed to the development and testing of the predictive maintenance project.
 
 ## 12. Future Development
 
-The remaining development work includes:
+Although the predictive maintenance pipeline is operational, several improvements could further enhance its performance, reliability and practical usability.
 
-- Completing the end-to-end predictive maintenance pipeline.
+- **Classification threshold optimisation:** Experiment with different classification thresholds using a separate validation dataset to improve maintenance detection while managing false alerts.
+- **Model performance improvement:** Explore additional classification algorithms and more extensive hyperparameter tuning to improve average precision, recall and F1-score.
+- **Model monitoring and retraining:** Monitor prediction performance over time and retrain models when new machine readings become available or changes in machine behaviour affect model accuracy.
+- **Automated pipeline execution:** Introduce scheduled execution to automate data ingestion, preprocessing, model evaluation and model updates.
+- **Prediction interface:** Develop a dashboard or application that allows users to view maintenance predictions, identify machines at risk and monitor important sensor readings.
