@@ -253,9 +253,9 @@ The following table presents the model evaluation results on the recorded full-d
 | Model | CV Average Precision | Test Recall | Test F1 | Test PR-AUC | Test Average Precision |
 |---|---:|---:|---:|---:|---:|
 | Random Forest | **0.5983** | 39.20% | 0.5631 | 0.5967 | **0.5968** |
-| Decision Tree | 0.5908 | 39.20% | 0.5631 | **0.6084** | 0.5838 |
+| Decision Tree | 0.5908 | 39.20% | 0.5631 | 0.6084 | 0.5838 |
 | Extra Trees | 0.5890 | 25.39% | 0.4049 | 0.5822 | 0.5822 |
-| AdaBoost | 0.5182 | 39.20% | 0.5632 | 0.7555 | 0.5117 |
+| AdaBoost | 0.5182 | 39.20% | 0.5632 | **0.7555** | 0.5117 |
 | Logistic Regression | 0.4914 | 13.48% | 0.2365 | 0.4877 | 0.4877 |
 
 **Evaluation metrics:**
@@ -267,7 +267,7 @@ The following table presents the model evaluation results on the recorded full-d
 
 PR-AUC and average precision are calculated differently, so their values may differ even when they are obtained from the same predictions.
 
-Random Forest was selected as the best model because it achieved the highest cross-validation average precision of 0.5983. Although Decision Tree achieved the highest test PR-AUC of 0.6084, Random Forest was selected based on the configured cross-validation selection metric.
+Random Forest was selected because it had the highest cross-validation average precision (0.5983). AdaBoost had the highest test PR-AUC (0.7555).
 
 The held-out test metrics are used to report model performance and are not used to select the winning model.
 
