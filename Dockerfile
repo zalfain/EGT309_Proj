@@ -1,4 +1,3 @@
-
 FROM python:3.12-slim
 
 # Set working directory
@@ -12,5 +11,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy project files
 COPY . .
 
-# Run the main application
+# Expose Jupyter Notebook port
+EXPOSE 8888
+
+# Default: Run predictive maintenance pipeline
 CMD ["python", "main.py"]

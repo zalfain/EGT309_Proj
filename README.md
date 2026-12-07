@@ -352,41 +352,84 @@ on raw readings outside the sample.
 
 ## 10. Docker Setup and Execution
 
-Docker is used to provide a consistent environment for running the project without requiring users to manually install all Python dependencies.
+Docker provides a consistent environment for running the predictive maintenance pipeline and Exploratory Data Analysis (EDA) notebook without requiring users to manually install all Python dependencies on their host machine.
 
 ### 10.1 Build the Docker Image
 
-Ensure Docker Desktop is running, then execute:
+Ensure Docker Desktop is running, then execute the following command from the project root directory:
 
 ```powershell
 docker build -t egt309-predictive-maintenance .
 ```
 
-### 10.2 Run the Docker Container
+This builds the Docker image using the project `Dockerfile` and installs the dependencies listed in `requirements.txt`.
+
+### 10.2 Run the Predictive Maintenance Pipeline
+
+Execute the following command in PowerShell:
 
 ```powershell
-docker run --rm -v "${PWD}/data:/app/data" egt309-predictive-maintenance
+docker run --rm `
+    -v "${PWD}/data:/app/data" `
+    -v "${PWD}/saved_model:/app/saved_model" `
+    egt309-predictive-maintenance
 ```
 
-The volume mapping connects the local `data/` directory to `/app/data` inside the container.
+This runs `main.py` inside the Docker container.
 
-This allows generated SQLite databases and cleaned CSV files to persist locally after the container stops.
+The volume mappings allow generated SQLite databases, cleaned datasets and trained models to persist in the local project directories after the container stops.
 
-### 10.3 Using run.sh
+### 10.3 Run the EDA Notebook Using Docker
 
-Alternatively, the pipeline can be built and executed using the provided shell script:
+The same Docker image can also run Jupyter Notebook for Exploratory Data Analysis.
+
+Execute the following command in PowerShell:
+
+```powershell
+docker run --rm `
+    -p 8888:8888 `
+    -v "${PWD}:/app" `
+    egt309-predictive-maintenance `
+    jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
+```
+
+The volume mapping connects the local project directory to `/app` inside the container. This allows changes made to `eda.ipynb` inside Jupyter Notebook to be saved directly to the local project.
+
+After the container starts, open the Jupyter URL displayed in the terminal, including its access token, in a web browser. Open `eda.ipynb` to perform exploratory data analysis.
+
+The notebook is accessible at:
+
+```text
+http://localhost:8888
+```
+
+Press `Ctrl + C` in the terminal to stop the Jupyter server and container.
+
+### 10.4 Docker Automation Script
+
+The `run.sh` script provides an alternative way to build and execute the Docker workflows from a Bash-compatible terminal.
+
+Available commands:
 
 ```bash
-bash run.sh
+./run.sh pipeline
 ```
 
-Run this command from Git Bash or another Bash-compatible terminal with Docker available.
+Runs the predictive maintenance pipeline.
 
-### 10.4 Docker Files
+```bash
+./run.sh eda
+```
 
-- `Dockerfile`: Defines the Python environment, installs dependencies and configures the application startup command.
+Starts Jupyter Notebook for EDA.
+
+The script requires Bash and Docker to be available in the terminal.
+
+### 10.5 Docker Files
+
+- `Dockerfile`: Defines the Python environment, installs project dependencies, exposes port 8888 and configures the default application startup command.
 - `.dockerignore`: Excludes unnecessary files such as virtual environments, Git metadata, cache files and generated databases from the Docker build context.
-- `run.sh`: Automates Docker image building and container execution.
+- `run.sh`: Automates Docker image building and supports both pipeline and EDA execution.
 
 ## 11. Team Contributions
 

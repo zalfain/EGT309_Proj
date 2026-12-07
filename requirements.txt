@@ -3,6 +3,7 @@ numpy
 matplotlib
 seaborn
 ipykernel
+notebook
 PyYAML
 scikit-learn
 joblib
