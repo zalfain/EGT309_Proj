@@ -309,7 +309,9 @@ The current evaluation pipeline does not perform automatic threshold optimisatio
 
 Models are selected using cross-validation average precision, while recall, F1-score, PR-AUC and test average precision are reported to assess performance on the held-out test set.
 
-Threshold optimisation is a potential future improvement. It could involve selecting a threshold using separate validation data based on the operational requirements for maintenance detection, while keeping the held-out test set separate for final evaluation.
+**Manual threshold experiment.** We compared Random Forest thresholds using validation predictions from the training folds. Lowering the threshold from 0.50 to 0.16 increased recall from 40.0% to 45.2% and raised false alerts from 2 to 5,113. We retained 0.50 because it gave a higher validation F1 score (0.571 vs. 0.509).
+
+Automating threshold selection is a potential future improvement. The threshold can be selected on validation data while keeping the held-out test set separate for final evaluation.
 
 ## 7. Project Structure
 
