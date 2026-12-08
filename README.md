@@ -582,6 +582,8 @@ The project was developed collaboratively, with responsibilities divided across 
 |---|---|---|
 | **Marcus Kuek** | `eda.ipynb` | Conducted exploratory data analysis and investigated dataset characteristics, missing values, anomalies and feature relationships. |
 | **Marcus Kuek** | `src/preprocessing.py` | Implemented data cleaning, missing-value handling and timestamp feature engineering. |
+| **Marcus Kuek** | `data/cleaned_machine_readings.csv` | Generated and exported the cleaned dataset using the preprocessing module for team reference and inspection. |
+| **Marcus Kuek** | `main.py` (initial pipeline skeleton) | Created the initial pipeline skeleton to establish the project structure before subsequent team integration. |
 | **Zikr Alfain** | `src/data_ingestion.py` | Implemented CSV data ingestion into SQLite and retrieval of stored records. |
 | **Zikr Alfain** | `src/model_trainer.py` | Implemented the Extra Trees and AdaBoost classifiers and their hyperparameter tuning. |
 | **Zikr Alfain** | `main.py` | Integrated data ingestion, preprocessing and model evaluation into the main execution pipeline. |
