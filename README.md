@@ -220,7 +220,7 @@ During model training, preprocessing is fitted within each cross-validation fold
 
 ### 6.3 Model Comparison and Hyperparameter Tuning
 
-Five machine learning classifiers were implemented and evaluated:
+We chose five models to compare a simple linear baseline, an interpretable single decision tree, and three ways of combining trees. This let us test whether the more complex models improved average precision on our sensor data under the same cross-validation setup.
 
 1. **Logistic Regression:** Used as a linear baseline to establish initial classification performance.
 2. **Decision Tree:** Used to identify decision rules based on sensor readings and their relationships with maintenance requirements.
@@ -228,9 +228,9 @@ Five machine learning classifiers were implemented and evaluated:
 4. **Extra Trees:** Uses additional randomisation when constructing decision trees to evaluate whether greater tree diversity improves classification performance.
 5. **AdaBoost:** Combines sequentially trained weak learners to evaluate whether boosting improves classification performance.
 
-Each model was tuned using GridSearchCV with three-fold stratified cross-validation. Average precision was selected as the optimisation metric because the dataset is imbalanced, with approximately 19.7% of records requiring maintenance.
+The evaluator holds out 20% of the readings for final testing. We tune each model with `GridSearchCV` using the same three stratified cross-validation folds within the remaining 80%. Stratification keeps the proportion of maintenance cases similar across folds, and preprocessing is fitted on the training portion of each fold.
 
-The cross-validation process uses stratified folds to preserve the proportion of maintenance and non-maintenance records in each fold.
+**Why we used average precision.** Only 19.7% of readings required maintenance. Predicting "no maintenance" for every reading would reach about 80.3% accuracy while catching zero maintenance cases. Average precision measures how well a model ranks real maintenance cases ahead of other readings across alert thresholds. We averaged it across the three validation folds to choose the model.
 
 The model pipeline also applies feature transformations:
 
@@ -267,9 +267,9 @@ The following table presents the model evaluation results on the recorded full-d
 
 PR-AUC and average precision are calculated differently, so their values may differ even when they are obtained from the same predictions.
 
-Random Forest was selected because it had the highest cross-validation average precision (0.5983). AdaBoost had the highest test PR-AUC (0.7555).
+**Why we selected Random Forest.** Random Forest had the highest cross-validation average precision (0.5983), followed by Decision Tree (0.5908). AdaBoost had the highest held-out test PR-AUC (0.7555). We used the cross-validation score to select the model and the held-out test metrics to report its performance.
 
-The held-out test metrics are used to report model performance and are not used to select the winning model.
+At threshold 0.50, Random Forest caught 1,544 of 3,939 actual maintenance cases in the held-out test set (39.2% recall) and raised one false alert. The low recall shows that it still missed many maintenance cases at this threshold.
 
 These results represent the recorded full-dataset run. Results may vary if the dataset, random state, software versions or model configurations are changed.
 
@@ -309,7 +309,9 @@ The current evaluation pipeline does not perform automatic threshold optimisatio
 
 Models are selected using cross-validation average precision, while recall, F1-score, PR-AUC and test average precision are reported to assess performance on the held-out test set.
 
-**Manual threshold experiment.** We compared Random Forest thresholds using validation predictions from the training folds. Lowering the threshold from 0.50 to 0.16 increased recall from 40.0% to 45.2% and raised false alerts from 2 to 5,113. We retained 0.50 because it gave a higher validation F1 score (0.571 vs. 0.509).
+A **false alert** (false positive) occurs when the model flags a reading for maintenance even though the actual label says maintenance was unnecessary. We counted false alerts by comparing the predicted alerts with the actual labels.
+
+**Manual threshold experiment.** On the validation folds, lowering the Random Forest threshold from 0.50 to 0.16 increased recall from 40.0% to 45.2%, caught 823 additional cases, and raised false alerts from 2 to 5,113. We kept 0.50 because it gave a higher validation F1 score (0.571 vs. 0.509) with far fewer false alerts.
 
 Automating threshold selection is a potential future improvement. The threshold can be selected on validation data while keeping the held-out test set separate for final evaluation.
 
