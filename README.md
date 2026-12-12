@@ -39,7 +39,7 @@ This imbalance is important when selecting machine learning evaluation metrics. 
 
 - Temperature readings are generally centred around 75°C.
 - Records requiring maintenance have a higher median temperature than records not requiring maintenance.
-- Negative vibration readings appear as unusual outliers across both maintenance categories.
+- Valid vibration readings show largely overlapping distributions across both maintenance categories.
 - Humidity, pressure and energy consumption show relatively uniform distributions.
 
 ### 2.4 Correlation Findings
@@ -85,8 +85,8 @@ The following operations are performed:
 
 The preprocessing module provides separate `fit()` and `transform()` methods:
 
-- `fit()` calculates the median imputation values from the supplied training data.
-- `transform()` applies the learned imputation values and performs the required feature engineering.
+- `fit()` calculates and stores the median imputation values from the data supplied to it.
+- `transform()` applies the stored median values and performs the required data cleaning and feature engineering.
 - `fit_transform()` combines both operations.
 
 For the cleaned dataset export, `fit_transform()` is applied to the full retrieved dataset to produce a cleaned CSV file.
@@ -587,7 +587,7 @@ The project was developed collaboratively, with responsibilities divided across 
 | **Marcus Kuek** | `eda.ipynb` | Conducted exploratory data analysis and investigated dataset characteristics, missing values, anomalies and feature relationships. |
 | **Marcus Kuek** | `src/preprocessing.py` | Implemented data cleaning, missing-value handling and timestamp feature engineering. |
 | **Marcus Kuek** | `data/cleaned_machine_readings.csv` | Generated and exported the cleaned dataset using the preprocessing module for team reference and inspection. |
-| **Marcus Kuek** | `main.py` (initial pipeline skeleton) | Created the initial pipeline skeleton to establish the project structure before subsequent team integration. |
+| **Marcus Kuek** | `main.py` | Created the initial pipeline skeleton to establish the project structure before subsequent team integration. |
 | **Zikr Alfain** | `src/data_ingestion.py` | Implemented CSV data ingestion into SQLite and retrieval of stored records. |
 | **Zikr Alfain** | `src/model_trainer.py` | Implemented the Extra Trees and AdaBoost classifiers and their hyperparameter tuning. |
 | **Zikr Alfain** | `main.py` | Integrated data ingestion, preprocessing and model evaluation into the main execution pipeline. |
